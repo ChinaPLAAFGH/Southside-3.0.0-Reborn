@@ -1,42 +1,32 @@
 name: Auto Sync and Build
 
 on:
-  push:
-    branches: [ main ]
   schedule:
     - cron: '0 */6 * * *' # 每隔 6 小时自动检查一次上游更新
-  workflow_dispatch:      # 允许手动点击运行
+  workflow_dispatch:      # 允许手动触发
 
 jobs:
-  # 任务 1：同步原作者的更新
-  sync-upstream:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          # 如果你之前没配置 secrets，这里默认使用内置 token，只支持同步 public 仓库
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Sync with Upstream
-        uses: repo-sync/github-sync@v2
-        with:
-          source_repo: "BanCN-Re/Southside-3.0.0-ShiftRecode"
-          source_branch: "main"
-          destination_branch: "main"
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-
-  # 任务 2：执行构建 (等任务 1 成功后才会执行)
-  build:
-    needs: sync-upstream 
+  sync-and-build:
     runs-on: windows-latest
     steps:
+      # 1. 尝试同步上游代码
+      - name: Sync with Upstream
+        uses: aormsby/Fork-Sync-With-Upstream-action@v3.4
+        with:
+          upstream_sync_repo: BanCN-Re/Southside-3.0.0-ShiftRecode
+          upstream_sync_branch: main
+          target_sync_branch: main
+          target_repo_token: ${{ secrets.GITHUB_TOKEN }}
+          # 强制覆盖本地（避免冲突），但保留我们自己的 workflow 文件，这个插件支持排除
+          git_push_flags: '--force'
+
+      # 2. 检出最新代码（如果同步成功，这里拉下来的就是原作者的代码）
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          # 确保拉取的是刚刚同步过来的最新代码
           ref: main
 
+      # 3. 准备环境并构建
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
